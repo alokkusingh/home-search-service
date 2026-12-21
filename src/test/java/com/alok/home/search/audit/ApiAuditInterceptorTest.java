@@ -1,0 +1,100 @@
+package com.alok.home.search.audit;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.servlet.HandlerMapping;
+
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ApiAuditInterceptorTest {
+
+    private final AuditEventClient auditEventClient = mock(AuditEventClient.class);
+    private final ApiAuditInterceptor interceptor = new ApiAuditInterceptor(auditEventClient);
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void recordsAuthenticatedSuccessUsingRouteTemplateWithoutQueryValues() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "user@example.com",
+                        "unused",
+                        List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                )
+        );
+        HttpServletRequest request = request("GET", "/transactions", "description=private-transaction");
+        HttpServletResponse response = response(202);
+
+        interceptor.afterCompletion(request, response, new Object(), null);
+
+        verify(auditEventClient).record(argThat(event ->
+                event.actor().equals("user@example.com")
+                        && event.category().equals("API_CALL")
+                        && event.source().equals("home-search-service")
+                        && event.action().equals("GET /transactions")
+                        && event.httpMethod().equals("GET")
+                        && event.requestPath().equals("/transactions")
+                        && event.outcome().equals("SUCCESS")
+                        && event.statusCode() == 202));
+    }
+
+    @Test
+    void recordsAnonymousHttpErrorsAsFailures() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new AnonymousAuthenticationToken(
+                        "test-key",
+                        "anonymousUser",
+                        List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))
+                )
+        );
+        HttpServletRequest request = request("GET", "/transactions", "description=private-transaction");
+        HttpServletResponse response = response(403);
+
+        interceptor.afterCompletion(request, response, new Object(), null);
+
+        verify(auditEventClient).record(argThat(event ->
+                event.actor().equals("anonymous")
+                        && event.action().equals("GET /transactions")
+                        && event.outcome().equals("FAILURE")
+                        && event.statusCode() == 403));
+    }
+
+    @Test
+    void recordsHandlerExceptionsAsFailures() {
+        HttpServletRequest request = request("GET", "/transactions", null);
+        HttpServletResponse response = response(200);
+
+        interceptor.afterCompletion(request, response, new Object(), new IllegalStateException("failed"));
+
+        verify(auditEventClient).record(argThat(event ->
+                event.outcome().equals("FAILURE") && event.statusCode() == 200));
+    }
+
+    private HttpServletRequest request(String method, String route, String query) {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn(method);
+        when(request.getQueryString()).thenReturn(query);
+        when(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)).thenReturn(route);
+        return request;
+    }
+
+    private HttpServletResponse response(int status) {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(response.getStatus()).thenReturn(status);
+        return response;
+    }
+}
