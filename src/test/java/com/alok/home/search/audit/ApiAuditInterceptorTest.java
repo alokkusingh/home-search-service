@@ -1,5 +1,8 @@
 package com.alok.home.search.audit;
 
+import com.alok.home.commons.audit.client.AuditEventClient;
+import com.alok.home.commons.audit.model.AuditEventCategory;
+import com.alok.home.commons.audit.model.AuditOutcome;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
@@ -43,12 +46,12 @@ class ApiAuditInterceptorTest {
 
         verify(auditEventClient).record(argThat(event ->
                 event.actor().equals("user@example.com")
-                        && event.category().equals("API_CALL")
+                        && event.category() == AuditEventCategory.API_CALL
                         && event.source().equals("home-search-service")
                         && event.action().equals("GET /transactions")
                         && event.httpMethod().equals("GET")
                         && event.requestPath().equals("/transactions")
-                        && event.outcome().equals("SUCCESS")
+                        && event.outcome() == AuditOutcome.SUCCESS
                         && event.statusCode() == 202));
     }
 
@@ -69,7 +72,7 @@ class ApiAuditInterceptorTest {
         verify(auditEventClient).record(argThat(event ->
                 event.actor().equals("anonymous")
                         && event.action().equals("GET /transactions")
-                        && event.outcome().equals("FAILURE")
+                        && event.outcome() == AuditOutcome.FAILURE
                         && event.statusCode() == 403));
     }
 
@@ -81,7 +84,7 @@ class ApiAuditInterceptorTest {
         interceptor.afterCompletion(request, response, new Object(), new IllegalStateException("failed"));
 
         verify(auditEventClient).record(argThat(event ->
-                event.outcome().equals("FAILURE") && event.statusCode() == 200));
+                event.outcome() == AuditOutcome.FAILURE && event.statusCode() == 200));
     }
 
     private HttpServletRequest request(String method, String route, String query) {

@@ -1,5 +1,9 @@
 package com.alok.home.search.audit;
 
+import com.alok.home.commons.audit.client.AuditEventClient;
+import com.alok.home.commons.audit.model.AuditEventCategory;
+import com.alok.home.commons.audit.model.AuditEventRequest;
+import com.alok.home.commons.audit.model.AuditOutcome;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -41,12 +45,12 @@ public class ApiAuditInterceptor implements HandlerInterceptor {
 
         auditEventClient.record(new AuditEventRequest(
                 actor,
-                "API_CALL",
+                AuditEventCategory.API_CALL,
                 "home-search-service",
                 request.getMethod() + " " + requestPath,
                 request.getMethod(),
                 requestPath,
-                exception != null || statusCode >= 400 ? "FAILURE" : "SUCCESS",
+                exception != null || statusCode >= 400 ? AuditOutcome.FAILURE : AuditOutcome.SUCCESS,
                 statusCode
         ));
     }
